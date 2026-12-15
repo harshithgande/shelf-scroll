@@ -1,0 +1,10 @@
+{
+  "name": "shelf-scroll",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "node dev.js",
+    "phone": "node dev.js --phone",
+    "add": "node add-book.js"
+  }
+}

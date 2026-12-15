@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5c431">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shelf">
+<title>Shelf scroll</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<header class="bar" id="bar">
+  <button id="openPicker" class="feed-name" aria-haspopup="dialog">
+    <span id="feedName">Everything</span>
+    <svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1l5 5 5-5"/></svg>
+  </button>
+  <button id="openProgress" class="today" aria-haspopup="dialog"><span id="todayCount"></span></button>
+</header>
+
+<main id="feed" class="feed" tabindex="0" aria-label="Episode feed. Up and down arrows change cards. Right and left arrows move through a story."></main>
+
+<dialog id="picker" class="sheet" aria-labelledby="pickerTitle">
+  <div class="sheet-head">
+    <h1 id="pickerTitle">Pick a feed</h1>
+    <button class="close" data-close aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12M14 2L2 14"/></svg></button>
+  </div>
+  <button class="everything" data-feed="all">Scroll everything</button>
+  <h2>By book</h2>
+  <div class="shelf" id="shelf"></div>
+  <button class="plain" id="openAdd" hidden>Add a book</button>
+  <h2>By topic</h2>
+  <div class="topics" id="topics"></div>
+</dialog>
+
+<dialog id="add" class="sheet" aria-labelledby="addTitle">
+  <div class="sheet-head">
+    <h1 id="addTitle">Add a book</h1>
+    <button class="close" data-close aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12M14 2L2 14"/></svg></button>
+  </div>
+  <form id="addForm">
+    <label class="file"><input type="file" name="file" accept=".pdf,.epub,.txt,.md" required><b id="addName">Choose a file</b><span>PDF, EPUB or text</span></label>
+    <label><span>Title <small>(optional)</small></span><input type="text" name="title" maxlength="60" autocomplete="off"></label>
+    <label><span>Author <small>(optional)</small></span><input type="text" name="author" maxlength="60" autocomplete="off"></label>
+    <fieldset><legend>Episodes</legend>
+      <label><input type="radio" name="count" value="6"><span>6</span></label>
+      <label><input type="radio" name="count" value="12" checked><span>12</span></label>
+      <label><input type="radio" name="count" value="24"><span>24</span></label>
+    </fieldset>
+    <button class="big fill">Make the episodes</button>
+    <p class="fine">The book's text goes to Claude to write the episodes, using your Claude plan. Bigger sets use more of your limit.</p>
+  </form>
+  <div id="addJob" hidden>
+    <ol id="addLines" class="made" aria-live="polite"></ol>
+    <p id="addNote" class="lead"></p>
+    <button class="big fill" id="addDone" hidden></button>
+  </div>
+</dialog>
+
+<dialog id="progress" class="sheet" aria-labelledby="progressTitle">
+  <div class="sheet-head">
+    <h1 id="progressTitle">Your progress</h1>
+    <button class="close" data-close aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 12M14 2L2 14"/></svg></button>
+  </div>
+  <div id="progressBody"></div>
+</dialog>
+
+<p id="live" class="sr" aria-live="polite"></p>
+
+<script src="js/books.js"></script>
+<script src="js/ep-carnegie.js"></script>
+<script src="js/ep-myth.js"></script>
+<script src="js/ep-models.js"></script>
+<script src="js/ep-feynman.js"></script>
+<script src="js/ep-sogood.js"></script>
+<script src="js/ep-rich.js"></script>
+<script src="js/ep-atomic.js"></script>
+<script src="js/ep-offers.js"></script>
+<script src="js/debates.js"></script>
+<script src="js/visuals.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
