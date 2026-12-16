@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node dev.js",
     "phone": "node dev.js --phone",
-    "add": "node add-book.js"
+    "add": "node add-book.js",
+    "live": "git add js index.html && git commit -m \"Update the shelf\" && git push"
   }
 }

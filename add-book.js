@@ -217,16 +217,16 @@ The first version of this app was rejected because "the information is so vague 
 The screens, in order:
 - title and hook: make them need the ending. Say the odd fact; don't announce a lesson.
 - before: two screens that set the story up, in the present tense. Don't give the ending away.
-- guess: stop at the turning point and ask what happened or why. Three believable options. The right one should surprise people, must be in the passage, and must not be the longest.
+- guess: stop at the turning point and ask what happened or why. Three believable options. The right one should surprise people, must be in the passage, and must not be the longest. The wrong ones must actually be false, not just less important.
 - after: two screens with what happened, then why it works.
 - how: 3 or 4 steps the reader can do this week, starting with a *bold* action. Include exact words to say where that helps.
-- real: an honest check. Does the story hold up? Is it one person's account? What does it leave out, where does it not apply, what would be wrong to copy now? If you aren't certain of an outside fact, leave it out. Never invent a study.
+- real: an honest check. Does the story hold up? Is it one person's account? What does it leave out, where does it not apply, what would be wrong to copy now? If you aren't certain of an outside fact, leave it out. Never invent a study. You only see part of the book, so never say the book leaves something out, and never mention "the passage".
 - dare: one small thing to do in real life within a day or two.
 - recalls: two questions that test the idea, not trivia.
 - evidence: every name, number and event you used, each with a quote of 4 to 25 words copied from the passage exactly.
 
 Every story screen has a picture that adds something the words don't:
-big (one number, n at most 8 characters, plus caption), bars (2 to 4 amounts from the passage, never invented), chat (speech bubbles, who is "them" or "you"), cols (two short columns side by side), flow (3 to 5 short steps).
+big (one number, n at most 8 characters, plus caption), bars (2 to 4 amounts from the passage, never invented), chat (speech bubbles, who is "them" or "you"; only things the passage says were said, each bubble a whole sentence), cols (two short columns side by side), flow (3 to 5 short steps).
 
 Cover: the inside of an SVG with viewBox 0 0 320 240. One bold, simple object from the story that can be recognised at a glance, filling most of the space. 2 to 6 shapes, using only path, circle, ellipse, rect, line, polyline, polygon and g, no text. Colours only var(--ink), var(--bg) and var(--pop), with var(--pop) on the one part that matters. Thick strokes (8 to 14), rounded ends.
 
@@ -314,12 +314,12 @@ async function addBook({ file, title, author, count = 12 }, log = () => {}) {
     }
   };
   await Promise.all(Array.from({ length: AT_ONCE }, worker));
-  if (stopped) throw stopped;
+  if (stopped && made.filter(Boolean).length < count) throw stopped;   // enough were finished anyway
   const good = made.filter(Boolean).slice(0, count);
   if (!good.length) throw fail("None of the episodes were good enough to keep.");
 
   const name = title || plan.short || plan.title || got.title;
-  let id = name.toLowerCase().replace(/^(the|a|an) /, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24).replace(/-$/, "") || "book";
+  let id = name.toLowerCase().replace(/['’]/g, "").replace(/^(the|a|an) /, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24).replace(/-$/, "") || "book";
   const writer = author || got.author || plan.author;
   while (have.BOOKS[id] && !(have.BOOKS[id].made && have.BOOKS[id].author === writer) || have.TOPICS[id] || id === "all" || id === "other") id += "-2";
   const nth = Object.values(have.BOOKS).filter(b => b.made).length;
