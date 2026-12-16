@@ -68,19 +68,30 @@ const Listen = (() => {
       get over() { return A.ended; }, get busy() { return A.seeking; },
     };
   })();
+  function boost(ctx) {                        // music is mastered much louder than speech: even the voice out, turn it up, round off any peaks
+    const up = ctx.createGain(), even = ctx.createDynamicsCompressor(), vol = ctx.createGain(), round = ctx.createWaveShaper();
+    up.gain.value = 3;
+    even.threshold.value = -18; even.knee.value = 6; even.ratio.value = 12; even.attack.value = .003; even.release.value = .2;
+    round.curve = Float32Array.from({ length: 4097 }, (_, i) => { const x = i / 2048 - 1, a = Math.abs(x) * 2.5; return Math.sign(x) * (a < .7 ? a : .7 + .28 * Math.tanh((a - .7) / .28)); });
+    const fit = ctx.createGain(); fit.gain.value = 1 / 2.5;   // the curve covers -2.5 to 2.5
+    up.connect(even); even.connect(vol); vol.connect(fit); fit.connect(round); round.connect(ctx.destination);
+    vol.input = up;
+    return vol;
+  }
   const mixer = (() => {                       // Web Audio: the kind phones let play over another app's music
-    let ctx = null, sound = null, id = null, node = null, from = 0, since = 0;
+    let ctx = null, gain = null, sound = null, id = null, node = null, from = 0, since = 0;
     const now = () => node ? Math.max(from, from + ctx.currentTime - since - (ctx.outputLatency || 0)) : from;
     const halt = () => { if (!node) return; from = now(); try { node.stop(); } catch { /* already over */ } node.disconnect(); node = null; };
     const run = () => {
       halt();
-      node = ctx.createBufferSource(); node.buffer = sound; node.connect(ctx.destination);
+      node = ctx.createBufferSource(); node.buffer = sound; node.connect(gain.input);
       since = ctx.currentTime; node.start(0, Math.min(from, sound.duration));
     };
     return {
       wake() {                                 // a new one each time: an old one can stay stuck after a call or a switch of apps
         halt(); ctx?.close().catch(() => {});
         const mine = (ctx = new (window.AudioContext || window.webkitAudioContext)());
+        gain = boost(mine); gain.gain.value = state.vol || 1.5;
         mine.resume().catch(() => {});
         mine.onstatechange = () => { if (mine === ctx && talking && mine.state !== "running") stop(); };
       },
@@ -95,6 +106,7 @@ const Listen = (() => {
       async go() { if (ctx.state !== "running") await ctx.resume(); run(); },
       halt, sleep() { halt(); ctx?.close().catch(() => {}); ctx = null; },
       get at() { return now(); }, set at(t) { const was = node; halt(); from = t; if (was) run(); },
+      loud(v) { if (ctx) gain.gain.value = v; },
       get over() { return !!sound && now() >= sound.duration; }, busy: false,
     };
   })();
@@ -164,7 +176,7 @@ const Listen = (() => {
   function start() {
     on = true;
     mix();
-    const next = mixing() ? mixer : solo;
+    const next = state.mix ? mixer : solo;
     if (next !== P) { P.sleep(); P = next; }
     P.wake();
     clearInterval(beat); beat = setInterval(() => step?.(), 200);   // keeps going if the screen is slow to draw
@@ -172,31 +184,45 @@ const Listen = (() => {
   }
   function stop() { if (!on) return; on = false; clearInterval(beat); hush(); if (P === mixer) P.sleep(); show(); awake(false); }
 
-  /* iPhones only let a website play over another app's music in "ambient" mode, which obeys the silent switch,
-     and only when it's installed on the home screen. In a Safari tab the music always stops. */
+  /* iPhones only let a website play over another app's music in "ambient" mode, and that mode obeys the silent switch. */
   const phone = navigator.audioSession, touch = matchMedia("(pointer: coarse)").matches;
-  const installed = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
-  const mixing = () => !!state.mix && (!phone || installed);
-  const mix = () => { try { phone.type = mixing() ? "ambient" : "playback"; } catch { /* not an iPhone */ } };
+  const mix = () => { try { phone.type = state.mix ? "ambient" : "playback"; } catch { /* not an iPhone */ } };
+
+  async function sample() {                    // a few seconds at the new volume, to set it against the music
+    stop(); hush(); mix();
+    const me = run, id = tags[active?.dataset.ep] ? active.dataset.ep : EPISODES[0].id;
+    if (P !== mixer) { P.sleep(); P = mixer; }
+    P.wake();
+    try {
+      await P.load(id);
+      if (me !== run) return;
+      P.at = 0;
+      await P.go();
+      if (me === run) timer = setTimeout(() => { if (me === run) { hush(); P.sleep(); } }, 6000);
+    } catch { /* no internet */ }
+  }
 
   /* Choices, on the progress sheet */
   const SPEEDS = [0.85, 1, 1.25, 1.5];
   const settings = () => `<h2>Reading aloud</h2>
     <p class="empty">Tap the speaker at the top of the feed.</p>
-    <div class="reading"><label>Speed<select id="rate">${SPEEDS.map(r => `<option value="${r}" ${r === (state.rate || 1) ? "selected" : ""}>${r === 1 ? "Normal" : r + "×"}</option>`).join("")}</select></label>${phone && !installed ? `
-    <p class="mixhelp"><b>Want to play it over your music?</b> That only works in the installed app, and right now you're in the browser. Tap Share, then Add to Home Screen. If you see "Open as Web App", leave it on. Then open the new icon and come back here.</p>` : phone || touch ? `
-    <label class="tick"><input type="checkbox" id="mix" ${state.mix ? "checked" : ""}><span>Play over my music<small>Start your music first. On an iPhone, you'll only hear the voice with silent mode off. Speed stays at normal.</small></span></label>` : ""}</div>`;
+    <div class="reading"><label>Speed<select id="rate">${SPEEDS.map(r => `<option value="${r}" ${r === (state.rate || 1) ? "selected" : ""}>${r === 1 ? "Normal" : r + "×"}</option>`).join("")}</select></label>${phone || touch ? `
+    <label class="tick"><input type="checkbox" id="mix" ${state.mix ? "checked" : ""}><span>Play over my music<small>Start your music first. On an iPhone, you'll only hear the voice with silent mode off. Speed stays at normal.</small></span></label>
+    <label class="loud" id="loud" ${state.mix ? "" : "hidden"}>Narrator volume<input type="range" id="vol" min="0.4" max="2.4" step="0.1" value="${state.vol || 1.5}"><small>Let go to hear it. Your music isn't affected.</small></label>` : ""}</div>`;
 
   function ready() {
     $("listen").hidden = false;
     mix();
     $("listen").onclick = () => (on ? stop() : start());
     $("progress").addEventListener("change", e => {
-      if (e.target.id === "rate") state.rate = +e.target.value; else if (e.target.id === "mix") { state.mix = e.target.checked; mix(); } else return;
+      if (e.target.id === "rate") state.rate = +e.target.value; else if (e.target.id === "mix") { state.mix = e.target.checked; mix(); $("loud").hidden = !state.mix; }
+      else if (e.target.id === "vol") { state.vol = +e.target.value; sample(); } else return;
       save();
     });
-    document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
+    $("progress").addEventListener("input", e => { if (e.target.id === "vol") mixer.loud(+e.target.value); });
+    $("progress").addEventListener("close", () => { if (!on) { hush(); if (P === mixer) P.sleep(); } });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) { stop(); hush(); } });
     addEventListener("pagehide", stop);
   }
-  return { read, stop, settings, ready };
+  return { read, stop, settings, ready, boost };
 })();
