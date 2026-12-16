@@ -3,7 +3,7 @@
 //   npm run phone   phones on the same Wi-Fi can open it too
 // "Add a book" in the app works only through this server, and only from this computer.
 const http = require("http"), fs = require("fs"), path = require("path"), os = require("os");
-const { addBook } = require("./add-book");
+const { addBook, send } = require("./add-book");
 
 const ROOT = __dirname, PHONE = process.argv.includes("--phone");
 const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript" };
@@ -34,7 +34,8 @@ function adding(req, res) {
   req.on("close", () => { if (!req.complete) { out.destroy(); end({ error: size > 150e6 ? "That file is too big." : "The upload stopped." }); } });
   req.pipe(out).on("finish", () => {
     reply(202, mine);
-    addBook({ file, title: String(info.title || "").trim().slice(0, 60), author: String(info.author || "").trim().slice(0, 60), count: info.count }, m => { mine.lines.push(m); console.log("  " + m); })
+    const log = m => { mine.lines.push(m); console.log("  " + m); };
+    addBook({ file, title: String(info.title || "").trim().slice(0, 60), author: String(info.author || "").trim().slice(0, 60), count: info.count }, log).then(b => (info.phone ? send(b, log) : b))
       .then(done => end({ done }), e => { console.error("  " + e.message); end({ error: e.plain ? e.message : "Something went wrong: " + e.message }); });
   });
 }

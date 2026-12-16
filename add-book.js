@@ -1,6 +1,7 @@
 // Turns a book file into episodes and puts it on the shelf.
 //   npm run add -- ~/Downloads/franklin.txt --title "Autobiography" --author "Benjamin Franklin" --count 12
 //   npm run add -- --remove franklin
+// A finished book is sent to the live site, which is public. Add --here to keep it on this computer.
 // Reads .txt, .md, .epub and (on a Mac) .pdf. Nothing to install.
 // The writing is done by Claude Code, signed in on this computer, so it uses your Claude plan and no API key.
 // The book file itself is never copied into this folder.
@@ -333,18 +334,38 @@ async function addBook({ file, title, author, count = 12 }, log = () => {}) {
   log(`${name} is on your shelf with ${eps.length} episodes`);
   return { id, title: name, count: eps.length };
 }
+/* ---------- Sending it to the live site ---------- */
+function publish(what, message) {              // GitHub then updates the hosted copy, which is public
+  const git = (...a) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 120e3, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  try {
+    git("add", "-A", "--", ...what);
+    if (git("diff", "--cached", "--name-only", "--", ...what).trim()) git("commit", "-q", "-m", message, "--", ...what);
+    git("push", "-q");
+    return true;
+  } catch (e) { console.error("  " + String(e.stderr || e.message).trim().split("\n")[0]); return false; }
+}
+function send(book, log = () => {}) {
+  log("Sending it to your phone");
+  const sent = publish([`js/added-${book.id}.js`, "index.html"], `Add ${book.title}`);
+  log(sent ? "Sent" : "Couldn't send it to your phone");
+  return { ...book, sent };
+}
+
 function removeBook(id) {
   if (!/^[a-z0-9-]+$/.test(id || "") || !fs.existsSync(path.join(JS, `added-${id}.js`))) throw fail(`There's no added book called "${id}". Books that came with the app can't be removed this way.`);
   fs.writeFileSync(INDEX, fs.readFileSync(INDEX, "utf8").replace(`<script src="js/added-${id}.js"></script>\n`, ""));
   fs.unlinkSync(path.join(JS, `added-${id}.js`));
 }
-module.exports = { addBook, removeBook, readBook, blocks, problems, cleanCover, tidy };
+module.exports = { addBook, send, removeBook, readBook, blocks, problems, cleanCover, tidy };
 
 if (require.main === module) {
   const a = process.argv.slice(2), opt = n => { const i = a.indexOf("--" + n); return i < 0 ? undefined : a.splice(i, 2)[1]; };
+  const flag = n => { const i = a.indexOf("--" + n); return i >= 0 && !!a.splice(i, 1); };
+  const live = flag("live"), here = flag("here");
   const [remove, title, author, count] = ["remove", "title", "author", "count"].map(opt);
   const oops = e => { console.error("\n  " + e.message + "\n"); process.exit(1); };
-  if (remove) { try { removeBook(remove); console.log(`Removed ${remove}`); } catch (e) { oops(e); } }
-  else if (!a[0]) console.log('Usage: npm run add -- book.epub [--title "..."] [--author "..."] [--count 12]');
-  else addBook({ file: path.resolve(a[0]), title, author, count }, m => console.log("  " + m)).catch(oops);
+  if (remove) { try { removeBook(remove); console.log(`Removed ${remove} from this computer. Run npm run live to take it off your phone too.`); } catch (e) { oops(e); } }
+  else if (live) { if (publish(["js", "index.html"], "Update the shelf")) console.log("  Sent. Your phone will have it in a minute or two."); else oops(fail("That didn't reach GitHub. Check your internet and try again.")); }
+  else if (!a[0]) console.log('Usage: npm run add -- book.epub [--title "..."] [--author "..."] [--count 12] [--here]');
+  else addBook({ file: path.resolve(a[0]), title, author, count }, m => console.log("  " + m)).then(b => here || send(b, m => console.log("  " + m))).catch(oops);
 }

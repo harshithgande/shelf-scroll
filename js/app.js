@@ -457,7 +457,7 @@ function drawJob(job) {
   $("addForm").hidden = !!on; $("addJob").hidden = !on;
   if (!on) return;
   $("addLines").innerHTML = job.lines.map(l => `<li>${esc(l)}</li>`).join("");
-  $("addNote").textContent = job.error || (busy ? "This takes a while. You can close this and keep scrolling." : `${job.done.count} new episodes are ready.`);
+  $("addNote").textContent = job.error || (busy ? "This takes a while. You can close this and keep scrolling." : `${job.done.count} new episodes are ready.${job.done.sent ? " They'll be on your phone in a minute or two." : job.done.sent === false ? " They didn't reach your phone, so check your internet and run: npm run live" : ""}`);
   $("addDone").hidden = busy;
   $("addDone").textContent = job.done ? `Read ${job.done.title}` : "Try again";
   $("addDone").onclick = async () => {
@@ -485,13 +485,31 @@ if (local) {
   $("addForm").onsubmit = async e => {
     e.preventDefault();
     const f = e.target, file = f.file.files[0];
-    const info = { name: file.name, title: f.elements.title.value, author: f.elements.author.value, count: +f.elements.count.value };
+    const info = { name: file.name, title: f.elements.title.value, author: f.elements.author.value, count: +f.elements.count.value, phone: f.elements.phone.checked };
     drawJob({ running: true, lines: ["Getting the file"] });
     const job = await askServer("POST", { body: file, headers: { "X-Book": encodeURIComponent(JSON.stringify(info)) } }).catch(() => ({ error: "The upload stopped." }));
     if (job.error) return drawJob({ lines: [], ...job });
     watchJob();
   };
 }
+
+/* ---------- Noticing new books (on the hosted copy) ---------- */
+const added = html => [...html.matchAll(/js\/added-[\w-]+\.js/g)].map(m => m[0]).sort().join();
+let looked = 0;
+async function lookForBooks() {                // phones keep the app open for days, so check each time it comes back
+  if (local || document.hidden || Date.now() - looked < 60e3) return;
+  looked = Date.now();
+  try {
+    const r = await fetch(`./?${looked}`, { cache: "no-store" });
+    if (!r.ok) return;
+    const now = added(await r.text()), mine = added([...document.scripts].map(s => s.src).join(" "));
+    if (now === mine || sessionStorage.getItem("shelf-tried") === now) return;
+    sessionStorage.setItem("shelf-tried", now);   // reload once per change, never in a loop
+    location.replace(`./?${looked}`);             // progress is saved, so nothing is lost
+  } catch { /* offline */ }
+}
+document.addEventListener("visibilitychange", lookForBooks);
+addEventListener("pageshow", lookForBooks);
 
 /* ---------- Go ---------- */
 showToday();
