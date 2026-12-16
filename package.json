@@ -6,6 +6,7 @@
     "dev": "node dev.js",
     "phone": "node dev.js --phone",
     "add": "node add-book.js",
+    "record": "node record.js",
     "live": "node add-book.js --live"
   }
 }

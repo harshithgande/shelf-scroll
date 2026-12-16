@@ -3,11 +3,11 @@
 //   npm run phone   phones on the same Wi-Fi can open it too
 // "Add a book" in the app works only through this server, and only from this computer.
 const http = require("http"), fs = require("fs"), path = require("path"), os = require("os");
-const { addBook, send } = require("./add-book");
+const { addBook, send, voice } = require("./add-book");
 
 const ROOT = __dirname, PHONE = process.argv.includes("--phone");
-const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript" };
-const SERVED = /^\/(index\.html|css\/[\w-]+\.css|js\/[\w-]+\.js)$/;   // the app's own files and nothing else
+const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".m4a": "audio/mp4" };
+const SERVED = /^\/(index\.html|css\/[\w-]+\.css|js\/[\w-]+\.js|voice\/[\w-]+\.(?:m4a|json))$/;   // the app's own files and nothing else
 const RELOAD = `<script>{let lost;const s=new EventSource("/__reload");s.onmessage=()=>location.reload();s.onerror=()=>lost=1;s.onopen=()=>lost&&location.reload()}</script>`;
 const open = new Set();
 let port = Number(process.env.PORT) || 5173;
@@ -35,7 +35,7 @@ function adding(req, res) {
   req.pipe(out).on("finish", () => {
     reply(202, mine);
     const log = m => { mine.lines.push(m); console.log("  " + m); };
-    addBook({ file, title: String(info.title || "").trim().slice(0, 60), author: String(info.author || "").trim().slice(0, 60), count: info.count }, log).then(b => (info.phone ? send(b, log) : b))
+    addBook({ file, title: String(info.title || "").trim().slice(0, 60), author: String(info.author || "").trim().slice(0, 60), count: info.count }, log).then(b => voice(b, log)).then(b => (info.phone ? send(b, log) : b))
       .then(done => end({ done }), e => { console.error("  " + e.message); end({ error: e.plain ? e.message : "Something went wrong: " + e.message }); });
   });
 }
@@ -54,6 +54,12 @@ const server = http.createServer((req, res) => {
   fs.readFile(path.join(ROOT, url), (err, data) => {
     if (err) return res.writeHead(404).end("Not found");
     const ext = path.extname(url);
+    if (ext === ".m4a") {                      // browsers ask for recordings in pieces
+      const [, a, b] = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || "") || [], from = +a || 0, to = Math.min(b ? +b : Infinity, data.length - 1);
+      if (from > to) return res.writeHead(416).end();
+      res.writeHead(a ? 206 : 200, { "Content-Type": TYPES[ext], "Accept-Ranges": "bytes", "Content-Length": to - from + 1, ...(a && { "Content-Range": `bytes ${from}-${to}/${data.length}` }) });
+      return res.end(data.subarray(from, to + 1));
+    }
     res.writeHead(200, { "Content-Type": `${TYPES[ext]}; charset=utf-8`, "Cache-Control": "no-store" });
     res.end(ext === ".html" ? String(data).replace("</body>", RELOAD + "</body>") : data);
   });

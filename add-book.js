@@ -7,6 +7,7 @@
 // The book file itself is never copied into this folder.
 const fs = require("fs"), path = require("path"), os = require("os"), vm = require("vm"), zlib = require("zlib"), crypto = require("crypto");
 const { spawn, execFileSync } = require("child_process");
+const { record, recordings } = require("./record");
 
 const ROOT = __dirname, JS = path.join(ROOT, "js"), INDEX = path.join(ROOT, "index.html");
 const MODEL = process.env.BOOK_MODEL || "opus";
@@ -334,9 +335,15 @@ async function addBook({ file, title, author, count = 12 }, log = () => {}) {
   log(`${name} is on your shelf with ${eps.length} episodes`);
   return { id, title: name, count: eps.length };
 }
+/* ---------- Reading it aloud ---------- */
+async function voice(book, log = () => {}) {   // a book without a recording still works, it just can't be listened to
+  try { await record(log); } catch (e) { log("Couldn't record the voice: " + e.message); }
+  return book;
+}
+
 /* ---------- Sending it to the live site ---------- */
 function publish(what, message) {              // GitHub then updates the hosted copy, which is public
-  const git = (...a) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 120e3, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  const git = (...a) => execFileSync("git", a, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 600e3, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
   try {
     git("add", "-A", "--", ...what);
     if (git("diff", "--cached", "--name-only", "--", ...what).trim()) git("commit", "-q", "-m", message, "--", ...what);
@@ -346,7 +353,7 @@ function publish(what, message) {              // GitHub then updates the hosted
 }
 function send(book, log = () => {}) {
   log("Sending it to your phone");
-  const sent = publish([`js/added-${book.id}.js`, "index.html"], `Add ${book.title}`);
+  const sent = publish([`js/added-${book.id}.js`, "index.html", ...recordings(book.id)], `Add ${book.title}`);
   log(sent ? "Sent" : "Couldn't send it to your phone");
   return { ...book, sent };
 }
@@ -356,7 +363,7 @@ function removeBook(id) {
   fs.writeFileSync(INDEX, fs.readFileSync(INDEX, "utf8").replace(`<script src="js/added-${id}.js"></script>\n`, ""));
   fs.unlinkSync(path.join(JS, `added-${id}.js`));
 }
-module.exports = { addBook, send, removeBook, readBook, blocks, problems, cleanCover, tidy };
+module.exports = { addBook, voice, send, removeBook, readBook, blocks, problems, cleanCover, tidy };
 
 if (require.main === module) {
   const a = process.argv.slice(2), opt = n => { const i = a.indexOf("--" + n); return i < 0 ? undefined : a.splice(i, 2)[1]; };
@@ -365,7 +372,9 @@ if (require.main === module) {
   const [remove, title, author, count] = ["remove", "title", "author", "count"].map(opt);
   const oops = e => { console.error("\n  " + e.message + "\n"); process.exit(1); };
   if (remove) { try { removeBook(remove); console.log(`Removed ${remove} from this computer. Run npm run live to take it off your phone too.`); } catch (e) { oops(e); } }
-  else if (live) { if (publish(["js", "index.html"], "Update the shelf")) console.log("  Sent. Your phone will have it in a minute or two."); else oops(fail("That didn't reach GitHub. Check your internet and try again.")); }
+  else if (live) voice(null, m => console.log("  " + m)).then(() => {   // also clears out recordings of removed books
+    if (publish(["js", "index.html", "voice"], "Update the shelf")) console.log("  Sent. Your phone will have it in a minute or two."); else oops(fail("That didn't reach GitHub. Check your internet and try again."));
+  });
   else if (!a[0]) console.log('Usage: npm run add -- book.epub [--title "..."] [--author "..."] [--count 12] [--here]');
-  else addBook({ file: path.resolve(a[0]), title, author, count }, m => console.log("  " + m)).then(b => here || send(b, m => console.log("  " + m))).catch(oops);
+  else addBook({ file: path.resolve(a[0]), title, author, count }, m => console.log("  " + m)).then(b => voice(b, m => console.log("  " + m))).then(b => here || send(b, m => console.log("  " + m))).catch(oops);
 }
