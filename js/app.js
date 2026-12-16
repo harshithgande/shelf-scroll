@@ -13,7 +13,7 @@ const FIRST_RECALL = 3;                        // cards between finishing an epi
 const GOAL = 3;                                // episodes a day
 const RHYTHM = ["ep", "ep", "recall", "ep", "debate", "recall", "ep", "left", "recall"];
 
-const blank = () => ({ step: 0, feed: null, eps: {}, recall: {}, tasks: {}, debates: {}, saved: [], days: {} });
+const blank = () => ({ step: 0, feed: null, eps: {}, recall: {}, tasks: {}, debates: {}, saved: [], days: {}, voice: null, rate: 1 });
 let state = blank();
 try { state = { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* start fresh */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode: keep going */ } };
@@ -219,14 +219,17 @@ const watcher = new IntersectionObserver(list => { for (const x of list) if (x.i
 
 function showCard(el) {
   if (!el.isConnected) return;
+  const fresh = active !== el, [bg, ink] = el.theme, book = BOOKS[el.dataset.book];
   active = el;
-  const [bg, ink] = el.theme;
+  const page = document.documentElement.style;   // colours for the top bar and the read-aloud marks
+  page.setProperty("--page", bg); page.setProperty("--mark", book?.pop || "#ffd84d"); page.setProperty("--on-mark", book?.on || "#17171a");
   $("bar").style.color = ink;
   document.body.style.background = bg;
   document.querySelector('meta[name="theme-color"]').content = bg;
   if (!$("picker").open && !counted.has(el)) countCard(el);
   const left = feedEl.children.length - [...feedEl.children].indexOf(el);
   for (let i = left; i < 3; i++) addCard();
+  if (fresh) Listen.read();
 }
 function countCard(el) {
   counted.add(el);
@@ -256,6 +259,7 @@ function turnTo(el, dir) {
   if (el.at === e.panels.length && !s.done) finish(e.id, s);
   save();
   drawEpisode(el);
+  Listen.read();
 }
 function nudge(el) {
   const o = el.querySelector(".opts");
@@ -282,7 +286,7 @@ const inDays = n => (n === 1 ? "tomorrow" : `in ${n} days`);
 
 const ACT = {
   next: el => turnTo(el, 1),
-  guess(el, id, btn) { el.picks = +btn.dataset.i; drawEpisode(el); el.querySelector(".screen").classList.add("still"); },
+  guess(el, id, btn) { el.picks = +btn.dataset.i; drawEpisode(el); el.querySelector(".screen").classList.add("still"); Listen.read(); },
   save(el, id) {
     const on = !state.saved.includes(id);
     state.saved = on ? [...state.saved, id] : state.saved.filter(x => x !== id);
@@ -298,6 +302,7 @@ const ACT = {
     box.hidden = false;
     box.querySelector("[data-act=knew]").focus({ preventScroll: true });
     $("live").textContent = box.querySelector("p").textContent;
+    Listen.read();
   },
   knew(el, key, btn) {
     const r = (state.recall[key] ??= { level: 0, step: state.step, due: 0 });
@@ -322,6 +327,7 @@ const ACT = {
     el.querySelector(".kind").textContent = "Here's the case for each";
     el.querySelectorAll(".side span, .land").forEach(x => (x.hidden = false));
     save();
+    Listen.read();
   },
   did(el, id, btn) {
     state.tasks[id] = { status: "done", day: dayKey() };
@@ -425,6 +431,7 @@ function drawProgress() {
     <h2>Episodes finished</h2>
     <div class="meters">${Object.entries(TOPICS).map(([id, name]) => { const k = doneIn(id), n = epsIn(id).length;
       return `<p><span>${name}</span><i><u style="width:${(k / n) * 100}%"></u></i><b>${k}/${n}</b></p>`; }).join("")}</div>
+    ${Listen.settings()}
     <p class="fine">Episodes retell the books in new words, with the chapter named so you can read the original. ${Object.values(BOOKS).some(b => b.made) ? "Books you added are written and checked by Claude, which can still get things wrong. " : ""}Money episodes are general education, not personal advice.</p>
     <button class="plain" id="reset">Erase my progress</button>`;
 }
@@ -437,8 +444,8 @@ $("progress").addEventListener("click", e => {
 });
 
 /* ---------- Sheets ---------- */
-$("openPicker").onclick = () => { drawPicker(); $("picker").showModal(); };
-$("openProgress").onclick = () => { drawProgress(); $("progress").showModal(); };
+$("openPicker").onclick = () => { Listen.stop(); drawPicker(); $("picker").showModal(); };
+$("openProgress").onclick = () => { Listen.stop(); drawProgress(); $("progress").showModal(); };
 for (const d of document.querySelectorAll("dialog")) d.addEventListener("click", e => {
   if (e.target === d || e.target.closest("[data-close]")) d.close();
 });
@@ -512,6 +519,7 @@ document.addEventListener("visibilitychange", lookForBooks);
 addEventListener("pageshow", lookForBooks);
 
 /* ---------- Go ---------- */
+Listen.ready();
 showToday();
 if (!state.feed) { drawPicker(); $("picker").showModal(); }
 startFeed(state.feed && (state.feed === "all" || TOPICS[state.feed] || BOOKS[state.feed]) ? state.feed : "all");

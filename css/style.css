@@ -33,6 +33,20 @@ h1, h2, p { margin: 0; }
 .pips i { width: 17px; height: 11px; border: 2px solid; border-radius: 2px; }
 .pips i.on { background: currentColor; }
 
+/* Read aloud */
+.listen { margin-left: auto; width: 44px; display: grid; place-items: center; flex: none; }
+.listen svg { width: 34px; height: 34px; padding: 5px; border-radius: 6px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.listen .solid { fill: currentColor; }
+.listen[aria-pressed=true] svg { background: currentColor; }
+.listen[aria-pressed=true] path { stroke: var(--page); }
+.listen[aria-pressed=true] .solid { fill: var(--page); }
+::highlight(line) { text-decoration: underline 2px; text-underline-offset: 4px; }
+::highlight(word) { background-color: var(--mark); color: var(--on-mark); }
+.reading { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
+.reading label { display: grid; gap: 6px; font-weight: 700; }
+.reading select { font: inherit; font-weight: 400; color: inherit; background: var(--paper); width: 100%; min-height: 50px; padding: 0 10px; border: 2px solid var(--line); border-radius: 6px; }
+.reading .big { grid-column: 1 / -1; }
+
 /* Feed */
 .feed { height: 100%; overflow-y: scroll; scroll-snap-type: y mandatory; overscroll-behavior: contain; scrollbar-width: none; outline: 0; }
 .feed::-webkit-scrollbar { display: none; }
