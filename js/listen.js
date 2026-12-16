@@ -164,7 +164,7 @@ const Listen = (() => {
   function start() {
     on = true;
     mix();
-    const next = state.mix ? mixer : solo;
+    const next = mixing() ? mixer : solo;
     if (next !== P) { P.sleep(); P = next; }
     P.wake();
     clearInterval(beat); beat = setInterval(() => step?.(), 200);   // keeps going if the screen is slow to draw
@@ -172,15 +172,19 @@ const Listen = (() => {
   }
   function stop() { if (!on) return; on = false; clearInterval(beat); hush(); if (P === mixer) P.sleep(); show(); awake(false); }
 
-  /* iPhones only let a website play over another app's music in "ambient" mode, and that mode obeys the silent switch. */
-  const phone = navigator.audioSession;
-  const mix = () => { try { phone.type = state.mix ? "ambient" : "playback"; } catch { /* not an iPhone */ } };
+  /* iPhones only let a website play over another app's music in "ambient" mode, which obeys the silent switch,
+     and only when it's installed on the home screen. In a Safari tab the music always stops. */
+  const phone = navigator.audioSession, touch = matchMedia("(pointer: coarse)").matches;
+  const installed = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  const mixing = () => !!state.mix && (!phone || installed);
+  const mix = () => { try { phone.type = mixing() ? "ambient" : "playback"; } catch { /* not an iPhone */ } };
 
   /* Choices, on the progress sheet */
   const SPEEDS = [0.85, 1, 1.25, 1.5];
   const settings = () => `<h2>Reading aloud</h2>
     <p class="empty">Tap the speaker at the top of the feed.</p>
-    <div class="reading"><label>Speed<select id="rate">${SPEEDS.map(r => `<option value="${r}" ${r === (state.rate || 1) ? "selected" : ""}>${r === 1 ? "Normal" : r + "×"}</option>`).join("")}</select></label>${phone || matchMedia("(pointer: coarse)").matches ? `
+    <div class="reading"><label>Speed<select id="rate">${SPEEDS.map(r => `<option value="${r}" ${r === (state.rate || 1) ? "selected" : ""}>${r === 1 ? "Normal" : r + "×"}</option>`).join("")}</select></label>${phone && !installed ? `
+    <p class="mixhelp"><b>Want to play it over your music?</b> That only works in the installed app, and right now you're in the browser. Tap Share, then Add to Home Screen. If you see "Open as Web App", leave it on. Then open the new icon and come back here.</p>` : phone || touch ? `
     <label class="tick"><input type="checkbox" id="mix" ${state.mix ? "checked" : ""}><span>Play over my music<small>Start your music first. On an iPhone, you'll only hear the voice with silent mode off. Speed stays at normal.</small></span></label>` : ""}</div>`;
 
   function ready() {

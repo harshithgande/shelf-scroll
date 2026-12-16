@@ -245,6 +245,8 @@ details .steps { margin: 0 0 12px; font-size: 16px; }
 #add .tick input, .reading .tick input { width: 24px; height: 24px; margin: 0; accent-color: var(--text); }
 #add .tick small, .reading .tick small { display: block; margin-top: 2px; line-height: 1.4; }
 .reading .tick { margin-top: 18px; }
+.mixhelp { margin-top: 18px; font-size: 15px; line-height: 1.45; color: var(--soft); }
+.mixhelp b { display: block; color: var(--text); font-size: 16px; }
 .reading .tick small { font-weight: 400; font-size: 14px; color: var(--soft); }
 #openAdd { margin-top: 14px; }
 #add { --ink: var(--text); --bg: var(--paper); }

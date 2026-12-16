@@ -6,8 +6,8 @@ const http = require("http"), fs = require("fs"), path = require("path"), os = r
 const { addBook, send, voice } = require("./add-book");
 
 const ROOT = __dirname, PHONE = process.argv.includes("--phone");
-const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".m4a": "audio/mp4" };
-const SERVED = /^\/(index\.html|css\/[\w-]+\.css|js\/[\w-]+\.js|voice\/[\w-]+\.(?:m4a|json))$/;   // the app's own files and nothing else
+const TYPES = { ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".m4a": "audio/mp4", ".webmanifest": "application/manifest+json", ".png": "image/png" };
+const SERVED = /^\/(index\.html|manifest\.webmanifest|icon-\d+\.png|css\/[\w-]+\.css|js\/[\w-]+\.js|voice\/[\w-]+\.(?:m4a|json))$/;   // the app's own files and nothing else
 const RELOAD = `<script>{let lost;const s=new EventSource("/__reload");s.onmessage=()=>location.reload();s.onerror=()=>lost=1;s.onopen=()=>lost&&location.reload()}</script>`;
 const open = new Set();
 let port = Number(process.env.PORT) || 5173;
