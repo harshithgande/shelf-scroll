@@ -2,10 +2,10 @@
    and turns the page when a screen is finished. It waits at guesses and at the end of an episode. */
 
 const Listen = (() => {
-  const A = new Audio(), tags = window.VOICE || {}, marks = window.Highlight && CSS.highlights;
+  const tags = window.VOICE || {}, marks = window.Highlight && CSS.highlights;
   const READ = ".kind, h2, .hook, .say:not(.screen), .opts button, .steps li, .note, .answer > p, .side small, .side b, .side span, .v-chat p";
   const SILENCE = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQQAAAAAAAAA";
-  let on = false, run = 0, timer = 0, lock = null, talking = false;
+  let on = false, run = 0, timer = 0, beat = 0, step = null, lock = null, talking = false;
 
   /* Text */
   const cut = window.Intl?.Segmenter && new Intl.Segmenter("en", { granularity: "sentence" });
@@ -50,20 +50,68 @@ const Listen = (() => {
     if (!times.has(id)) times.set(id, fetch(file(id, "json")).then(r => (r.ok ? r.json() : Promise.reject(r.status))).catch(e => { times.delete(id); throw e; }));
     return times.get(id);
   }
-  const loaded = () => A.readyState ? null : new Promise((ok, no) => { A.addEventListener("loadedmetadata", ok, { once: true }); A.addEventListener("error", no, { once: true }); });
 
-  function hush() { run++; clearTimeout(timer); talking = false; A.pause(); unmark(); }
+  /* Two ways to make sound. Both can wake (inside a tap), load a card, go, halt, and say or set where they are. */
+  const solo = (() => {                        // the normal player: works in silent mode, but stops other apps' music
+    const A = new Audio();
+    const loaded = () => A.readyState ? null : new Promise((ok, no) => { A.addEventListener("loadedmetadata", ok, { once: true }); A.addEventListener("error", no, { once: true }); });
+    A.addEventListener("pause", () => { if (talking && A.paused && !A.ended) stop(); });   // a call, or headphones pulled out
+    return {
+      wake() { A.src = SILENCE; A.play().catch(() => {}); },   // phones only allow sound that starts from a tap, so start something now
+      async load(id) {
+        if (A.src !== file(id, "m4a")) A.src = file(id, "m4a");
+        A.defaultPlaybackRate = A.playbackRate = state.rate || 1;
+        await loaded();
+      },
+      go: () => A.play(), halt() { A.pause(); }, sleep() { A.pause(); A.removeAttribute("src"); A.load(); },
+      get at() { return A.currentTime; }, set at(t) { A.currentTime = t; },
+      get over() { return A.ended; }, get busy() { return A.seeking; },
+    };
+  })();
+  const mixer = (() => {                       // Web Audio: the kind phones let play over another app's music
+    let ctx = null, sound = null, id = null, node = null, from = 0, since = 0;
+    const now = () => node ? Math.max(from, from + ctx.currentTime - since - (ctx.outputLatency || 0)) : from;
+    const halt = () => { if (!node) return; from = now(); try { node.stop(); } catch { /* already over */ } node.disconnect(); node = null; };
+    const run = () => {
+      halt();
+      node = ctx.createBufferSource(); node.buffer = sound; node.connect(ctx.destination);
+      since = ctx.currentTime; node.start(0, Math.min(from, sound.duration));
+    };
+    return {
+      wake() {                                 // a new one each time: an old one can stay stuck after a call or a switch of apps
+        halt(); ctx?.close().catch(() => {});
+        const mine = (ctx = new (window.AudioContext || window.webkitAudioContext)());
+        mine.resume().catch(() => {});
+        mine.onstatechange = () => { if (mine === ctx && talking && mine.state !== "running") stop(); };
+      },
+      async load(next) {
+        halt();
+        if (id === next) return;
+        const mine = ctx, r = await fetch(file(next, "m4a"));
+        if (!r.ok) throw r.status;
+        const s = await mine.decodeAudioData(await r.arrayBuffer());
+        sound = s; id = next; from = 0;        // only one is kept, because they're big once unpacked
+      },
+      async go() { if (ctx.state !== "running") await ctx.resume(); run(); },
+      halt, sleep() { halt(); ctx?.close().catch(() => {}); ctx = null; },
+      get at() { return now(); }, set at(t) { const was = node; halt(); from = t; if (was) run(); },
+      get over() { return !!sound && now() >= sound.duration; }, busy: false,
+    };
+  })();
+  let P = solo;
+
+  function hush() { run++; clearTimeout(timer); talking = false; step = null; P.halt(); unmark(); }
   function play(list, i, me, done) {           // line i, then the ones after it
     const s = list[i];
     unmark();
-    if (!s) { talking = false; A.pause(); return done(); }
+    if (!s) { talking = false; step = null; P.halt(); return done(); }
     const [start, end, words] = s.clip, lines = sentences(s.text);
     let line = null, word = -1;
-    if (A.currentTime < start - .6 || A.currentTime > start + .2) A.currentTime = start;   // usually it's already there
-    const step = () => {
+    if (P.at < start - .6 || P.at > start + .2) P.at = start;   // usually it's already there
+    const mine = (step = () => {
       if (me !== run) return;
-      const t = A.currentTime;
-      if ((t >= end && !A.seeking) || A.ended) { A.ontimeupdate = null; return play(list, i + 1, me, done); }
+      const t = P.at;
+      if ((t >= end && !P.busy) || P.over) return play(list, i + 1, me, done);
       let w = -1;
       for (let k = 0; k < words.length && words[k + 2] <= t; k += 4) w = k;
       if (w !== word && w >= 0) {
@@ -72,10 +120,8 @@ const Listen = (() => {
         mark("word", range(s.nodes, at, at + words[w + 1]));
         if (now && now !== line) { line = now; mark("line", range(s.nodes, now[0], now[0] + s.text.slice(...now).trimEnd().length)); }
       }
-      return true;
-    };
-    const frames = () => { if (A.ontimeupdate === step && step()) requestAnimationFrame(frames); };
-    A.ontimeupdate = step;                     // keeps going if the screen isn't being drawn
+    });
+    const frames = () => { if (step === mine) { mine(); requestAnimationFrame(frames); } };
     frames();
   }
   async function begin(card, me) {
@@ -85,12 +131,10 @@ const Listen = (() => {
       if (me !== run) return;
       const list = parts(card).map(x => ({ ...x, clip: said[x.text] })).filter(x => x.clip);
       if (!list.length) return;
-      if (A.src !== file(id, "m4a")) A.src = file(id, "m4a");
-      A.defaultPlaybackRate = A.playbackRate = state.rate || 1;
-      await loaded();
+      await P.load(id);
       if (me !== run) return;
-      if (Math.abs(A.currentTime - list[0].clip[0]) > .2) A.currentTime = list[0].clip[0];
-      await A.play();
+      if (Math.abs(P.at - list[0].clip[0]) > .2) P.at = list[0].clip[0];
+      await P.go();
       if (me !== run) return;
       talking = true;
       play(list, 0, me, () => {
@@ -119,10 +163,14 @@ const Listen = (() => {
   }
   function start() {
     on = true;
-    A.src = SILENCE; A.play().catch(() => {});  // phones only allow sound that starts from a tap, so start something now
+    mix();
+    const next = state.mix ? mixer : solo;
+    if (next !== P) { P.sleep(); P = next; }
+    P.wake();
+    clearInterval(beat); beat = setInterval(() => step?.(), 200);   // keeps going if the screen is slow to draw
     read(true); awake(true);
   }
-  function stop() { if (!on) return; on = false; hush(); show(); awake(false); }
+  function stop() { if (!on) return; on = false; clearInterval(beat); hush(); if (P === mixer) P.sleep(); show(); awake(false); }
 
   /* iPhones only let a website play over another app's music in "ambient" mode, and that mode obeys the silent switch. */
   const phone = navigator.audioSession;
@@ -132,14 +180,13 @@ const Listen = (() => {
   const SPEEDS = [0.85, 1, 1.25, 1.5];
   const settings = () => `<h2>Reading aloud</h2>
     <p class="empty">Tap the speaker at the top of the feed.</p>
-    <div class="reading"><label>Speed<select id="rate">${SPEEDS.map(r => `<option value="${r}" ${r === (state.rate || 1) ? "selected" : ""}>${r === 1 ? "Normal" : r + "×"}</option>`).join("")}</select></label>${phone ? `
-    <label class="tick"><input type="checkbox" id="mix" ${state.mix ? "checked" : ""}><span>Play over my music<small>Start your music first. While this is on, you'll only hear the voice with silent mode off.</small></span></label>` : ""}</div>`;
+    <div class="reading"><label>Speed<select id="rate">${SPEEDS.map(r => `<option value="${r}" ${r === (state.rate || 1) ? "selected" : ""}>${r === 1 ? "Normal" : r + "×"}</option>`).join("")}</select></label>${phone || matchMedia("(pointer: coarse)").matches ? `
+    <label class="tick"><input type="checkbox" id="mix" ${state.mix ? "checked" : ""}><span>Play over my music<small>Start your music first. On an iPhone, you'll only hear the voice with silent mode off. Speed stays at normal.</small></span></label>` : ""}</div>`;
 
   function ready() {
     $("listen").hidden = false;
     mix();
     $("listen").onclick = () => (on ? stop() : start());
-    A.addEventListener("pause", () => { if (talking && A.paused && !A.ended) stop(); });   // a call, or headphones pulled out
     $("progress").addEventListener("change", e => {
       if (e.target.id === "rate") state.rate = +e.target.value; else if (e.target.id === "mix") { state.mix = e.target.checked; mix(); } else return;
       save();
