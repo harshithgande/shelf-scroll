@@ -124,18 +124,26 @@ const Listen = (() => {
   }
   function stop() { if (!on) return; on = false; hush(); show(); awake(false); }
 
-  /* Speed, on the progress sheet */
+  /* iPhones only let a website play over another app's music in "ambient" mode, and that mode obeys the silent switch. */
+  const phone = navigator.audioSession;
+  const mix = () => { try { phone.type = state.mix ? "ambient" : "playback"; } catch { /* not an iPhone */ } };
+
+  /* Choices, on the progress sheet */
   const SPEEDS = [0.85, 1, 1.25, 1.5];
   const settings = () => `<h2>Reading aloud</h2>
     <p class="empty">Tap the speaker at the top of the feed.</p>
-    <div class="reading"><label>Speed<select id="rate">${SPEEDS.map(r => `<option value="${r}" ${r === (state.rate || 1) ? "selected" : ""}>${r === 1 ? "Normal" : r + "×"}</option>`).join("")}</select></label></div>`;
+    <div class="reading"><label>Speed<select id="rate">${SPEEDS.map(r => `<option value="${r}" ${r === (state.rate || 1) ? "selected" : ""}>${r === 1 ? "Normal" : r + "×"}</option>`).join("")}</select></label>${phone ? `
+    <label class="tick"><input type="checkbox" id="mix" ${state.mix ? "checked" : ""}><span>Play over my music<small>Start your music first. While this is on, you'll only hear the voice with silent mode off.</small></span></label>` : ""}</div>`;
 
   function ready() {
     $("listen").hidden = false;
-    try { navigator.audioSession.type = "playback"; } catch { /* only on iPhones: this is listening, so play it in silent mode too */ }
+    mix();
     $("listen").onclick = () => (on ? stop() : start());
     A.addEventListener("pause", () => { if (talking && A.paused && !A.ended) stop(); });   // a call, or headphones pulled out
-    $("progress").addEventListener("change", e => { if (e.target.id === "rate") { state.rate = +e.target.value; save(); } });
+    $("progress").addEventListener("change", e => {
+      if (e.target.id === "rate") state.rate = +e.target.value; else if (e.target.id === "mix") { state.mix = e.target.checked; mix(); } else return;
+      save();
+    });
     document.addEventListener("visibilitychange", () => { if (document.hidden) stop(); });
     addEventListener("pagehide", stop);
   }

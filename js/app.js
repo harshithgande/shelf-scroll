@@ -13,7 +13,7 @@ const FIRST_RECALL = 3;                        // cards between finishing an epi
 const GOAL = 3;                                // episodes a day
 const RHYTHM = ["ep", "ep", "recall", "ep", "debate", "recall", "ep", "left", "recall"];
 
-const blank = () => ({ step: 0, feed: null, eps: {}, recall: {}, tasks: {}, debates: {}, saved: [], days: {}, rate: 1 });
+const blank = () => ({ step: 0, feed: null, eps: {}, recall: {}, tasks: {}, debates: {}, saved: [], days: {}, rate: 1, mix: false });
 let state = blank();
 try { state = { ...blank(), ...JSON.parse(localStorage.getItem(KEY) || "{}") }; } catch { /* start fresh */ }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* private mode: keep going */ } };
