@@ -90,5 +90,20 @@
 <script src="js/visuals.js"></script>
 <script src="js/listen.js"></script>
 <script src="js/app.js"></script>
+<script>
+/* If the app didn't start, fetch every file again and reload once. If that fails too, say so instead of showing a blank screen. */
+window.shelfReady || (async () => {
+  const again = async () => {
+    const files = [...document.querySelectorAll('script[src], link[href^="css"]')].map(x => x.src || x.href);
+    await Promise.all([location.href, ...files].map(f => fetch(f, { cache: "reload" }).catch(() => {})));
+    location.reload();
+  };
+  let tried = true;
+  try { tried = sessionStorage.getItem("shelf-fix"); sessionStorage.setItem("shelf-fix", "1"); } catch { /* storage is off */ }
+  if (!tried) return again();
+  document.getElementById("feed").innerHTML = '<div class="broken"><h2>The app didn\'t load</h2><p>Check your internet, then try again. Your progress is safe.</p><button class="big fill">Try again</button></div>';
+  document.querySelector(".broken button").onclick = again;
+})();
+</script>
 </body>
 </html>

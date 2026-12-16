@@ -33,6 +33,9 @@ h1, h2, p { margin: 0; }
 .pips i { width: 17px; height: 11px; border: 2px solid; border-radius: 2px; }
 .pips i.on { background: currentColor; }
 
+/* Shown only if the app can't start */
+.broken { --ink: #f4f4f4; --bg: #17171a; color: var(--ink); height: 100%; max-width: 620px; margin-inline: auto; padding: 0 var(--gutter); display: grid; align-content: center; gap: 14px; }
+
 /* Read aloud */
 .listen { margin-left: auto; width: 44px; display: grid; place-items: center; flex: none; }
 .listen svg { width: 34px; height: 34px; padding: 5px; border-radius: 6px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }

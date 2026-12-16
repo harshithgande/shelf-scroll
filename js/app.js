@@ -500,26 +500,36 @@ if (local) {
   };
 }
 
-/* ---------- Noticing new books (on the hosted copy) ---------- */
-const added = html => [...html.matchAll(/js\/added-[\w-]+\.js/g)].map(m => m[0]).sort().join();
+/* ---------- Staying up to date (hosted copy) ---------- */
+// Browsers keep each file for ten minutes, so after an update a phone can hold a mix of old and new files.
+// Each time the app is opened: if the site has changed, fetch every file again, then reload the same link once.
+const BUILD = "shelf-scroll-build";
 let looked = 0;
-async function lookForBooks() {                // phones keep the app open for days, so check each time it comes back
+async function stayCurrent() {
   if (local || document.hidden || Date.now() - looked < 60e3) return;
   looked = Date.now();
   try {
-    const r = await fetch(`./?${looked}`, { cache: "no-store" });
-    if (!r.ok) return;
-    const now = added(await r.text()), mine = added([...document.scripts].map(s => s.src).join(" "));
-    if (now === mine || sessionStorage.getItem("shelf-tried") === now) return;
-    sessionStorage.setItem("shelf-tried", now);   // reload once per change, never in a loop
-    location.replace(`./?${looked}`);             // progress is saved, so nothing is lost
-  } catch { /* offline */ }
+    const page = location.href.split("#")[0], stamp = r => r.ok && r.headers.get("last-modified");   // the same on every file of one update
+    const now = stamp(await fetch(page, { method: "HEAD", cache: "no-store" }));
+    if (!now || now === localStorage.getItem(BUILD)) return;
+    const fresh = await fetch(page, { cache: "reload" });
+    if (stamp(fresh) !== now) return;
+    const doc = new DOMParser().parseFromString(await fresh.text(), "text/html");
+    const files = [...doc.querySelectorAll("script[src], link[rel=stylesheet]")].map(x => x.getAttribute("src") || x.getAttribute("href")).filter(f => !/^https?:/.test(f));
+    const got = await Promise.all(files.map(async f => { const r = await fetch(f, { cache: "reload" }); await r.arrayBuffer(); return stamp(r); }));
+    if (got.some(g => g !== now)) return;        // the update is still spreading: try again next time
+    localStorage.setItem(BUILD, now);
+    if (localStorage.getItem(BUILD) === now) location.reload();   // progress is saved, so nothing is lost
+  } catch { /* offline, or storage is off */ }
 }
-document.addEventListener("visibilitychange", lookForBooks);
-addEventListener("pageshow", lookForBooks);
+document.addEventListener("visibilitychange", stayCurrent);
+addEventListener("pageshow", stayCurrent);
 
 /* ---------- Go ---------- */
+if (typeof Listen === "undefined") window.Listen = { read() {}, stop() {}, ready() {}, settings: () => "" };   // an old page with new code still works
 Listen.ready();
 showToday();
 if (!state.feed) { drawPicker(); $("picker").showModal(); }
 startFeed(state.feed && (state.feed === "all" || TOPICS[state.feed] || BOOKS[state.feed]) ? state.feed : "all");
+window.shelfReady = true;                      // index.html checks this
+try { sessionStorage.removeItem("shelf-fix"); } catch { /* storage is off */ }
